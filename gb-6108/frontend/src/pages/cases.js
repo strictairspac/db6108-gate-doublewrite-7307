@@ -48,7 +48,9 @@ export async function casesPage(config, user, route) {
     pageHeading(config.modules[1], `${config.unit} · ${config.fixture}`),
     section("资料目录", cases.length ? table(["编号", "名称", "说明", "操作"], cases.map(item =>
       [item.code, item.title, item.description,
-        el("a", {href: `#cases/${item.id}`, "aria-current": item.id === selected?.id ? "true" : null}, "选用")]), "资料目录") :
+        el("span", {class: "row-actions"},
+          el("a", {href: `#cases/${item.id}`, "aria-current": item.id === selected?.id ? "true" : null}, "选用"),
+          el("a", {href: `#collection/case/${item.id}`}, "建立采集单"))]), "资料目录") :
       empty("这里还没有资料。")),
     el("div", {class: "split case-split"},
       section(selected ? selected.title : "等待选择资料", selected ?

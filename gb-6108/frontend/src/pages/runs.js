@@ -32,7 +32,7 @@ export async function runsPage(config, route, signal) {
   }
   if (latest?.status === "queued") poll(refresh, signal);
   return el("div", {class: "page"},
-    pageHeading(config.modules[2], config.parameter_label),
+    pageHeading(config.modules[3], config.parameter_label),
     latest ? section(latest.case_title, detail) : detail,
     section("执行批次", items.length ? table(["资料", "编号", "参数", "状态", "提交时间"],
       items.map(run => [el("a", {"data-run": run.id, href: `#runs/${run.id}`}, run.case_title), run.id,

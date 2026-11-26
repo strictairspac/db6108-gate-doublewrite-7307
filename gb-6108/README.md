@@ -6,10 +6,21 @@
 
 1. 启闭值守
 2. 故障页清单
-3. 双写复核
-4. 修复隔离单
+3. 采集封存
+4. 双写复核
+5. 修复隔离单
 
 字节级部分写入与页号、代次、内容校验，按已知持久线选择可恢复页。
+
+### 采集封存口径
+
+掉电后目标区与双写区的原始页会乱序送到，巡检按现场采集单逐页核对页号、可信持久代与原 SHA-256 校验值：
+
+- **采集单留痕**：每个页槽都记录目标区/双写区状态；空槽必须单独登记采集记录，副本没到显示「待补」，其他页收齐即可先判。
+- **幂等入库**：副本按「位置 + 代次 + 校验值 + 字节」生成指纹；中断后重发同一份副本返回 `duplicate`，不重复入库，数据库唯一约束兜底。
+- **冲突隔离**：封存前同一位置收到不同字节，立即把该页标记隔离，后续送达不再覆盖证据。
+- **封存快照**：封存对批次行加锁，只纳入封存那一刻已收妥的副本；补送与封存并发时以已收妥副本为准，封存后补送一律拒绝，快照不可变。
+- **逐页依据**：修复隔离单为每页给出判定（保留数据页 / 从双写区修复 / 隔离 / 待补）与文字依据，修复页附带可读文本。
 
 闸北水工的 9 人值守及 DBA 小组以前凭日志拷贝时间判定恢复顺序。撕裂页能打开但内容错误，旧代副本经常通过校验，同代副本冲突不能靠时间戳解释。上游是已脱敏的闸控日志页和故障注入输入，下游是负责修复隔离审批的当班主管。
 
@@ -53,6 +64,20 @@ docker compose up -d --build --wait
 从 `backend/src/domain/scenario.py` 修改业务入口和演示口径，运行 `docker compose up -d --build --wait` 查看变更。数据库表结构在 `backend/src/models` 和 `backend/migrations`，输入模型在 `backend/src/schemas`。业务页和请求接口在 `frontend/src/pages`、`frontend/src/api`。资料、执行、复核三个工作流实体各有独立表和 API；场景输入及结果保留在所属资料和批次中。
 
 角色枚举在 `backend/src/constants/roles.py`、`frontend/src/constants/roles.js`，用于服务端访问控制、账号初始化、前端导航与签署。批次状态在 `backend/src/constants/job_state.py`、`frontend/src/constants/states.js`，用于队列、状态 API、状态标记与轮询。登记、提交、完成和签署事件写入审计表。
+
+采集封存是独立于执行批次的第二条工作流：表结构在 `backend/src/models/collections.py`（`collections` / `collection_slots` / `collection_copies`），领域规则在 `backend/src/domain/collection/`，接口前缀 `/collections`。补送与封存都在事务内对批次行 `FOR UPDATE` 加锁，副本表以 `(slot, area)` 与 `(slot, fingerprint)` 两个唯一约束保证不重复入库。
+
+### 测试
+
+无外部依赖的规则测试（标准库即可运行）：
+
+```sh
+# 后端：领域规则 + SQLite/SQLAlchemy 替身集成测试
+cd backend && PYTHONPATH=. python3 tests/test_collection.py
+cd backend && PYTHONPATH=. python3 tests/test_collection_service.py
+# 前端：路由/配置逻辑 + 采集封存页 DOM 渲染
+cd frontend && node --test tests/*.test.mjs
+```
 
 `COMPOSE_PROJECT_NAME` 设置栈名，`FRONTEND_PORT`、`BACKEND_PORT`、`DB_PORT` 设置端口。通过 `DB_PASSWORD`、`JWT_SECRET`、`DEMO_PASSWORD` 配置本地凭据。设置 `SEED_DEMO=false` 可关闭演示数据载入，此时数据库初始没有演示账号。数据库密码调整后，已有数据卷需在数据库内同步修改用户密码。
 
